@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ExitRadar — Can you actually sell it?</title>
+<style>body{margin:0;font-family:Inter,system-ui;background:#07111f;color:#eaf2ff}main{max-width:1120px;margin:auto;padding:36px 20px}h1{font-size:52px;margin:0}.sub{color:#9db4d0;font-size:19px;max-width:760px}.bar{display:flex;gap:10px;margin:26px 0;flex-wrap:wrap}input{flex:1;min-width:260px;padding:15px;border-radius:12px;border:1px solid #29435f;background:#0d1d31;color:#fff}button{padding:15px 22px;border:0;border-radius:12px;background:#22c55e;font-weight:800;cursor:pointer}button.ghost{background:#0d1d31;color:#eaf2ff;border:1px solid #29435f}.strip{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}.stat{background:#0d1d31;border:1px solid #29435f;border-radius:14px;padding:12px 16px}.stat b{font-size:22px;display:block}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.card{background:#0d1d31;border:1px solid #29435f;border-radius:18px;padding:20px}.score{font-size:44px;font-weight:900}.bad{color:#fb7185}.mid{color:#fbbf24}.good{color:#34d399}.muted{color:#9db4d0}small{color:#7f96b3;word-break:break-all}.plan{background:#07111f;border-radius:12px;padding:10px 12px;margin-top:10px}</style></head>
+<body><main><h1>ExitRadar</h1><p class="sub">Your Solana bag is worth what you can <b>actually exit</b> — not the screen price. CoinGecko liquidity, GT Score, holder concentration and authority data → an exit plan in tranches.</p>
+<div class="bar"><input id="w" placeholder="Paste Solana wallet address (or leave empty for demo)"><button onclick="run()">Scan exit risk</button><button class="ghost" onclick="exportJson()">Export report JSON</button></div>
+<p id="status" class="muted"></p><section id="strip" class="strip"></section><section id="out" class="grid"></section>
+<p><small>Data by CoinGecko API. Scores, verdicts, tranche plans and slippage estimates are ExitRadar calculations, not CoinGecko fields. Not financial advice.</small></p></main>
+<script>
+let last=null;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Number(n||0).toLocaleString(undefined,{maximumFractionDigits:2});
+async function run(){status.textContent='Scanning CoinGecko + Solana RPC…';out.innerHTML='';strip.innerHTML='';
+ const r=await fetch('/api/analyze?wallet='+encodeURIComponent(w.value.trim()));const j=await r.json();last=j;
+ if(j.error){status.textContent='⚠️ '+j.error;return}
+ status.textContent=(j.demo?'Demo data — add COINGECKO_API_KEY for live wallet scan. ':'Live scan. ')+(j.shown??j.holdings.length)+' of '+(j.totalHoldings??j.holdings.length)+' holdings shown (≥$1, top by value)';
+ const risk=j.atRiskUsd??j.holdings.filter(h=>h.score<50).reduce((t,h)=>t+h.value,0);
+ strip.innerHTML=`<div class="stat"><span class="muted">Wallet value</span><b>${money(j.totalValueUsd)}</b></div><div class="stat"><span class="muted">High exit risk</span><b class="bad">${money(risk)}</b></div><div class="stat"><span class="muted">Holdings scanned</span><b>${j.holdings.length}</b></div>`;
+ out.innerHTML=j.holdings.map(h=>`<article class="card"><h2>${esc(h.symbol)} <span class="muted">${esc(h.name)}</span></h2>
+ <div class="score ${h.score>=75?'good':h.score>=50?'mid':'bad'}">${h.score}/100</div><b>${esc(h.verdict)}</b>
+ <p>Value ${money(h.value)} · 24h ${h.change24}%<br>Pool liquidity ${money(h.liquidity)}<br>Est. full-exit slippage ~${h.slippagePct}% · GT Score ${Math.round(h.gt)}${h.top10!=null?`<br>Top 10 holders ${h.top10.toFixed(1)}%`:''}</p>
+ <div class="plan"><b>Exit plan:</b> ${h.tranches} tranche${h.tranches>1?'s':''} × ~${money(h.trancheUsd)} <span class="muted">(≤2% of pool liquidity each)</span></div>
+ <p class="muted">${h.reasons.map(esc).join('<br>')||'Deep liquidity, clean authorities.'}</p>
+ <small>${esc(h.address)}</small></article>`).join('')||'<p class="muted">No holdings ≥ $1 found.</p>'}
+function exportJson(){if(!last)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));a.download='exitradar-report.json';a.click()}
+run();
+</script></body></html>
